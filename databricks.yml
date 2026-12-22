@@ -54,3 +54,21 @@ targets:
         level: CAN_MANAGE
       - service_principal_name: a45c9acb-c881-488b-871f-b17bc9628f70
         level: CAN_MANAGE
+    # In prod the CI service principal deploys, so it owns the layer schemas.
+    # Owning the catalog does not grant read access to objects owned by someone
+    # else, and the dashboard queries with the viewer's credentials, so readers
+    # must be granted explicitly. (In dev the deploying user is the owner.)
+    resources:
+      schemas:
+        bronze:
+          grants:
+            - principal: daniellandimacario@gmail.com
+              privileges: [USE_SCHEMA, SELECT]
+        silver:
+          grants:
+            - principal: daniellandimacario@gmail.com
+              privileges: [USE_SCHEMA, SELECT]
+        gold:
+          grants:
+            - principal: daniellandimacario@gmail.com
+              privileges: [USE_SCHEMA, SELECT]
