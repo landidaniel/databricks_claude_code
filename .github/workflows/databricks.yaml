@@ -13,6 +13,9 @@ env:
   # So a IDENTIDADE vem do GitHub. O host mora no databricks.yml — fonte unica de verdade.
   DATABRICKS_CLIENT_ID: ${{ secrets.DATABRICKS_CLIENT_ID }}
   DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+  # Explicit auth type: without it a failed OAuth exchange is reported only as
+  # the generic "cannot configure default credentials".
+  DATABRICKS_AUTH_TYPE: oauth-m2m
 
 jobs:
   # Roda em qualquer PR, inclusive de fork: nao toca no Databricks, nao precisa de secret.
