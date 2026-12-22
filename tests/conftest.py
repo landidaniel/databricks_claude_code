@@ -1,25 +1,33 @@
 """This file configures pytest, initializes Databricks Connect, and provides fixtures for Spark and loading test data."""
 
-import os, sys, pathlib
+import csv
+import json
+import os
+import pathlib
+import sys
 from contextlib import contextmanager
 
+import pytest
 
-try:
-    from databricks.connect import DatabricksSession
-    from databricks.sdk import WorkspaceClient
-    from pyspark.sql import SparkSession
-    import pytest
-    import json
-    import csv
-    import os
-except ImportError:
-    raise ImportError(
-        "Test dependencies not found.\n\nRun tests using 'uv run pytest'. See http://docs.astral.sh/uv to learn more about uv."
-    )
+# Set DATABRICKS_SKIP_CONNECT=1 (as CI does) to run only the offline tests:
+# Databricks Connect is not even imported and tests using `spark` are skipped.
+SKIP_CONNECT = os.environ.get("DATABRICKS_SKIP_CONNECT") == "1"
+
+
+def _databricks_session():
+    """Import Databricks Connect lazily, so offline runs never need it."""
+    try:
+        from databricks.connect import DatabricksSession
+    except ImportError as e:
+        raise ImportError(
+            f"Databricks Connect not available ({e}).\n\nRun tests using 'uv run pytest', "
+            "or set DATABRICKS_SKIP_CONNECT=1 to run only the offline tests."
+        ) from e
+    return DatabricksSession
 
 
 @pytest.fixture()
-def spark() -> SparkSession:
+def spark():
     """Provide a SparkSession fixture for tests.
 
     Minimal example:
@@ -27,11 +35,13 @@ def spark() -> SparkSession:
             df = spark.createDataFrame([(1,)], ["x"])
             assert df.count() == 1
     """
-    return DatabricksSession.builder.getOrCreate()
+    if SKIP_CONNECT:
+        pytest.skip("DATABRICKS_SKIP_CONNECT=1: Databricks Connect disabled")
+    return _databricks_session().builder.getOrCreate()
 
 
 @pytest.fixture()
-def load_fixture(spark: SparkSession):
+def load_fixture(spark):
     """Provide a callable to load JSON or CSV from fixtures/ directory.
 
     Example usage:
@@ -58,6 +68,8 @@ def load_fixture(spark: SparkSession):
 
 def _enable_fallback_compute():
     """Enable serverless compute if no compute is specified."""
+    from databricks.sdk import WorkspaceClient
+
     conf = WorkspaceClient().config
     if conf.serverless_compute_id or conf.cluster_id or os.environ.get("SPARK_REMOTE"):
         return
@@ -82,8 +94,11 @@ def _allow_stderr_output(config: pytest.Config):
 
 def pytest_configure(config: pytest.Config):
     """Configure pytest session."""
+    if SKIP_CONNECT:
+        return
     with _allow_stderr_output(config):
         _enable_fallback_compute()
+        DatabricksSession = _databricks_session()
 
         # Initialize Spark session eagerly, so it is available even when
         # SparkSession.builder.getOrCreate() is used. For DB Connect 15+,

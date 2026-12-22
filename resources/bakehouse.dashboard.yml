@@ -1,0 +1,11 @@
+# AI/BI (Lakeview) dashboard on the gold marts.
+# Dataset queries reference bare table names; catalog and schema are injected
+# here so the dashboard follows the target exactly like the pipeline does.
+resources:
+  dashboards:
+    bakehouse_dashboard:
+      display_name: Bakehouse - Vendas e Satisfação
+      file_path: ../src/dashboards/bakehouse.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      dataset_catalog: ${var.catalog}
+      dataset_schema: ${resources.schemas.gold.name}

@@ -1,0 +1,16 @@
+# One Unity Catalog schema per medallion layer.
+# The catalog always comes from ${var.catalog}; never hardcode it here.
+resources:
+  schemas:
+    bronze:
+      name: bronze
+      catalog_name: ${var.catalog}
+      comment: Bakehouse - raw ingestion from samples.bakehouse with ingestion metadata.
+    silver:
+      name: silver
+      catalog_name: ${var.catalog}
+      comment: Bakehouse - cleaned, typed and conformed data with quality expectations.
+    gold:
+      name: gold
+      catalog_name: ${var.catalog}
+      comment: Bakehouse - business marts ready for BI.

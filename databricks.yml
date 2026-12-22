@@ -10,32 +10,47 @@ include:
 # Variable declarations. These variables are assigned in the dev/prod targets below.
 variables:
   catalog:
-    description: The catalog to use
-  schema:
-    description: The schema to use
+    description: >-
+      Unity Catalog catalog that receives the bronze/silver/gold schemas.
+      This is the ONLY thing that differs between targets: never hardcode it
+      in YAML or SQL (YAML uses ${var.catalog}, SQL uses ${medallion_catalog}).
+  warehouse_id:
+    description: SQL warehouse used by the AI/BI dashboard.
+    lookup:
+      warehouse: Serverless Starter Warehouse
 
 targets:
   dev:
-    # The default target uses 'mode: development' to create a development copy.
-    # - Deployed resources get prefixed with '[dev my_user_name]'
-    # - Any job schedules and triggers are paused by default.
-    # See also https://docs.databricks.com/dev-tools/bundles/deployment-modes.html.
-    mode: development
+    # No 'mode: development' on purpose: it would rename the layer schemas to
+    # dev_<user>_bronze etc. (and an empty name_prefix does not turn that off).
+    # Layer schemas must be exactly bronze/silver/gold in every target; only
+    # the catalog (var.catalog) changes. The development-mode behaviours we
+    # want are declared explicitly as presets instead.
     default: true
+    presets:
+      trigger_pause_status: PAUSED
+      pipelines_development: true
+      jobs_max_concurrent_runs: 4
+      tags:
+        environment: dev
     workspace:
       host: https://dbc-a1190846-2343.cloud.databricks.com?w=3573253071908858
+      # ~/.databrickscfg has two profiles for this host (DEFAULT and this one),
+      # so the CLI refuses to guess. Dev only: CI authenticates prod via env vars.
+      profile: dbc-a1190846-2343
     variables:
-      catalog: workspace
-      schema: ${workspace.current_user.short_name}
+      catalog: bakehouse_dev
   prod:
     mode: production
     workspace:
       host: https://dbc-a1190846-2343.cloud.databricks.com?w=3573253071908858
-      # We explicitly deploy to /Workspace/Users/daniellandimacario@gmail.com to make sure we only have a single copy.
-      root_path: /Workspace/Users/daniellandimacario@gmail.com/.bundle/${bundle.name}/${bundle.target}
+      # Shared, user-independent location so the CI service principal and humans
+      # deploy the same single copy (and the same state/lock).
+      root_path: /Workspace/${bundle.name}
     variables:
-      catalog: workspace
-      schema: prod
+      catalog: bakehouse
     permissions:
       - user_name: daniellandimacario@gmail.com
+        level: CAN_MANAGE
+      - service_principal_name: a45c9acb-c881-488b-871f-b17bc9628f70
         level: CAN_MANAGE

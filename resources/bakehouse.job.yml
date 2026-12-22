@@ -1,0 +1,20 @@
+# Orchestrates the medallion pipeline (bronze -> silver -> gold).
+resources:
+  jobs:
+    bakehouse_medallion_job:
+      name: bakehouse_medallion_job
+      description: Refreshes the Bakehouse medallion pipeline (bronze, silver, gold).
+      trigger:
+        # Paused automatically in dev by presets.trigger_pause_status.
+        periodic:
+          interval: 1
+          unit: DAYS
+      max_concurrent_runs: 1
+      email_notifications:
+        on_failure:
+          - ${workspace.current_user.userName}
+      tasks:
+        - task_key: refresh_medallion_pipeline
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.bakehouse_medallion.id}
+            full_refresh: false
