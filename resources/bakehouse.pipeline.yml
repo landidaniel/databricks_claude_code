@@ -1,0 +1,22 @@
+# Single serverless Lakeflow Declarative Pipeline for bronze -> silver -> gold.
+resources:
+  pipelines:
+    bakehouse_medallion:
+      name: bakehouse_medallion
+      serverless: true
+      channel: CURRENT
+      photon: true
+      # Default publishing location; every table is fully qualified anyway.
+      catalog: ${var.catalog}
+      schema: ${resources.schemas.bronze.name}
+      root_path: ../src/pipelines/bakehouse
+      libraries:
+        - glob:
+            include: ../src/pipelines/bakehouse/transformations/**
+      # Exposed to SQL as ${medallion_catalog}, ${bronze_schema}, ...
+      # Schema names are bound to the schema resources (single source of truth).
+      configuration:
+        medallion_catalog: ${var.catalog}
+        bronze_schema: ${resources.schemas.bronze.name}
+        silver_schema: ${resources.schemas.silver.name}
+        gold_schema: ${resources.schemas.gold.name}
