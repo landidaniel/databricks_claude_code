@@ -8,3 +8,24 @@ scratch/**
 !scratch/README.md
 **/explorations/**
 **/!explorations/README.md
+
+# Claude Code: per-machine local config (never versioned)
+.claude/settings.local.json
+
+# AI Dev Kit: local install state, contains absolute paths of the machine.
+# The skills themselves live in .claude/skills/ and stay versioned.
+.ai-dev-kit/
+
+# Tool caches
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# OS junk
+.DS_Store
+Thumbs.db
+
+# Local environments and credentials
+.env
+.env.*
+*.databrickscfg

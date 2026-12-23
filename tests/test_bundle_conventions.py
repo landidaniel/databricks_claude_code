@@ -10,6 +10,7 @@ import pathlib
 import re
 
 import pytest
+import yaml
 
 ROOT = pathlib.Path(__file__).parent.parent
 TRANSFORMATIONS = ROOT / "src" / "pipelines" / "bakehouse" / "transformations"
@@ -23,6 +24,40 @@ YAML_FILES = sorted([ROOT / "databricks.yml", *(ROOT / "resources").glob("*.yml"
 
 CREATE_RE = re.compile(r"CREATE\s+OR\s+REFRESH\s+(?:MATERIALIZED\s+VIEW|STREAMING\s+TABLE)\s+(\S+)", re.IGNORECASE)
 TABLE_REF_RE = re.compile(r"\b(?:FROM|JOIN)\s+(?:STREAM\s*\(\s*)?([`\w${}.]+)", re.IGNORECASE)
+PLACEHOLDER_RE = re.compile(r"\$\{([A-Za-z_][\w.]*)\}")
+
+
+def _target_catalogs() -> set[str]:
+    """Concrete catalogs the targets assign to var.catalog (e.g. bakehouse_dev, bakehouse)."""
+    doc = yaml.safe_load((ROOT / "databricks.yml").read_text()) or {}
+    names = set()
+    for target in (doc.get("targets") or {}).values():
+        value = ((target or {}).get("variables") or {}).get("catalog")
+        if isinstance(value, str) and "${" not in value:
+            names.add(value)
+    return names
+
+
+def _pipeline_configuration() -> dict:
+    """configuration: of the pipeline resource, found by scanning resources/*.yml."""
+    for path in sorted((ROOT / "resources").glob("*.yml")):
+        doc = yaml.safe_load(path.read_text()) or {}
+        for spec in ((doc.get("resources") or {}).get("pipelines") or {}).values():
+            return (spec or {}).get("configuration") or {}
+    raise AssertionError("no pipelines: resource found in resources/*.yml")
+
+
+TARGET_CATALOGS = _target_catalogs()
+PIPELINE_CONFIGURATION = _pipeline_configuration()
+
+
+def _leaked_catalogs(text: str) -> set[str]:
+    """Target catalogs written as the ROOT qualifier of a name (catalog.schema...).
+
+    The lookbehind avoids false positives such as the source schema in
+    samples.bakehouse.sales_customers or a path like dashboards/bakehouse.lvdash.json.
+    """
+    return {c for c in TARGET_CATALOGS if re.search(rf"(?<![\w.${{/]){re.escape(c)}\s*\.", text)}
 
 
 def _strip_sql_comments(sql: str) -> str:
@@ -79,23 +114,48 @@ def test_table_names_do_not_repeat_layer(path: pathlib.Path):
     assert not path.stem.startswith(tuple(f"{layer}_" for layer in LAYERS))
 
 
+def test_targets_define_distinct_catalogs():
+    assert len(TARGET_CATALOGS) >= 2, f"each target should set its own catalog, got {TARGET_CATALOGS}"
+
+
 @pytest.mark.parametrize("path", YAML_FILES + SQL_FILES + [DASHBOARD], ids=lambda p: p.name)
-def test_no_known_catalog_literals(path: pathlib.Path):
+def test_no_target_catalog_hardcoded(path: pathlib.Path):
+    """Catalog names come from the targets themselves, so a new target is covered automatically."""
     if path.name == "databricks.yml":
         return  # literal catalog values belong to targets.*.variables; see test below
     text = path.read_text()
-    for literal in ("bakehouse_dev", "bakehouse_prod", "USE CATALOG"):
-        assert literal not in text, f"{literal!r} found in {path.name}"
+    assert "USE CATALOG" not in text.upper(), f"USE CATALOG found in {path.name}"
+    leaked = _leaked_catalogs(text)
+    assert not leaked, (
+        f"target catalog hardcoded in {path.name}: {leaked}; use ${{medallion_catalog}} / ${{var.catalog}}"
+    )
+    if path.suffix == ".yml":
+        for catalog in TARGET_CATALOGS:
+            assert not re.search(rf":\s*['\"]?{re.escape(catalog)}['\"]?\s*$", text, re.MULTILINE), (
+                f"{path.name} sets a value to the literal catalog {catalog!r}"
+            )
     # catalog_name / catalog / dataset_catalog keys must always come from var.catalog
-    for key, value in re.findall(r"^\s*(catalog_name|catalog|dataset_catalog|medallion_catalog):[ \t]*(\S+)", text, re.MULTILINE):
+    for key, value in re.findall(
+        r"^\s*(catalog_name|catalog|dataset_catalog|medallion_catalog):[ \t]*(\S+)", text, re.MULTILINE
+    ):
         assert value == "${var.catalog}", f"{key}: {value} must be ${{var.catalog}}"
+
+
+@pytest.mark.parametrize("path", SQL_FILES, ids=lambda p: f"{p.parent.name}/{p.name}")
+def test_sql_placeholders_declared_in_pipeline(path: pathlib.Path):
+    """A typo like ${bronze_shema} deploys fine and only fails when the pipeline runs."""
+    used = set(PLACEHOLDER_RE.findall(path.read_text()))
+    undeclared = used - set(PIPELINE_CONFIGURATION)
+    assert not undeclared, f"not declared in the pipeline configuration: {undeclared}"
 
 
 def test_catalog_values_only_in_targets():
     """A literal catalog value is allowed only under targets.<name>.variables.catalog."""
     text = (ROOT / "databricks.yml").read_text()
     top_level = text.split("\ntargets:", 1)[0]
-    assert not re.search(r"^[ \t]*catalog:[ \t]*(?!\$)[^\s>|]", top_level, re.MULTILINE), "catalog default must not be set globally"
+    assert not re.search(r"^[ \t]*catalog:[ \t]*(?!\$)[^\s>|]", top_level, re.MULTILINE), (
+        "catalog default must not be set globally"
+    )
 
 
 def test_pipeline_configuration_binds_to_bundle():
@@ -109,7 +169,9 @@ def test_pipeline_configuration_binds_to_bundle():
 def test_schemas_have_exact_layer_names():
     text = (ROOT / "resources" / "schemas.yml").read_text()
     for layer in LAYERS:
-        assert re.search(rf"^    {layer}:\n      name: {layer}\n      catalog_name: \$\{{var\.catalog\}}", text, re.MULTILINE), layer
+        assert re.search(
+            rf"^    {layer}:\n      name: {layer}\n      catalog_name: \$\{{var\.catalog\}}", text, re.MULTILINE
+        ), layer
 
 
 def test_dashboard_queries_are_catalog_agnostic():
