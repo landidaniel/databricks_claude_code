@@ -1,5 +1,5 @@
 [project]
-name = "databricks_claude_code_ao_vivo"
+name = "databricks_claude_code"
 version = "0.0.1"
 authors = [{ name = "daniellandimacario@gmail.com" }]
 requires-python = ">=3.12,<3.13"
@@ -20,9 +20,6 @@ dev = [
     "ipykernel",
     "pyyaml>=6",
 ]
-
-[project.scripts]
-main = "databricks_claude_code_ao_vivo.main:main"
 
 [build-system]
 requires = ["hatchling"]

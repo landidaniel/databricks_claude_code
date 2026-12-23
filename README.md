@@ -165,3 +165,16 @@ testes que usem a fixture `spark`.
 - **Para trocar o catálogo de um ambiente que já existe,** o pipeline precisa ser recriado:
   `bundle destroy` no target e, se os schemas já existirem no catálogo novo,
   `bundle deployment bind <camada> <catálogo>.<camada>` antes do `deploy`.
+- **O `bundle.name` continua `databricks_claude_code_ao_vivo`,** o nome antigo do repositório.
+  O Databricks usa esse nome para saber quais recursos pertencem ao bundle, e o `root_path`
+  de prod deriva dele. Trocá-lo faria o próximo deploy criar pipeline, job e dashboard
+  duplicados em vez de atualizar os existentes.
+
+## Créditos
+
+Projeto desenvolvido a partir da aula ao vivo
+[Databricks + IA: O Workflow Completo de Desenvolvimento com Claude Code](https://www.youtube.com/watch?v=0l-DZkniRSg)
+(Jornada de Dados), com o repositório de referência
+[MateusKasuya/databricks_claude_code](https://github.com/MateusKasuya/databricks_claude_code).
+A partir dessa base, implementei o pipeline medalhão sobre `samples.bakehouse`, o dashboard
+AI/BI, os ambientes dev/prod com service principal e a CI/CD com aprovação manual.
