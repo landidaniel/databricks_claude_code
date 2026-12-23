@@ -1,3 +1,30 @@
 {
-  "enabledPlugins": {}
+  "permissions": {
+    "deny": [
+      "Bash(databricks bundle destroy:*)",
+      "Bash(databricks bundle deploy -t prod:*)",
+      "Bash(databricks bundle deploy --target prod:*)",
+      "Bash(databricks bundle deploy --target=prod:*)",
+      "Bash(rm -rf:*)",
+      "Bash(git push --force:*)",
+      "Bash(sudo:*)"
+    ],
+    "ask": [
+      "Bash(git push:*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|mcp__databricks__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/block_destructive.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
 }
