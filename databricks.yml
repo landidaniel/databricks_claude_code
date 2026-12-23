@@ -14,6 +14,11 @@ variables:
       Unity Catalog catalog that receives the bronze/silver/gold schemas.
       This is the ONLY thing that differs between targets: never hardcode it
       in YAML or SQL (YAML uses ${var.catalog}, SQL uses ${medallion_catalog}).
+  alert_email:
+    description: >-
+      Who gets job failure e-mails. Defaults to whoever deploys, which in prod
+      is the CI service principal (no inbox), so prod overrides it.
+    default: ${workspace.current_user.userName}
   warehouse_id:
     description: SQL warehouse used by the AI/BI dashboard.
     lookup:
@@ -49,6 +54,12 @@ targets:
       root_path: /Workspace/${bundle.name}
     variables:
       catalog: bakehouse
+      alert_email: daniellandimacario@gmail.com
+    # Prod always runs as the CI service principal, no matter who deploys.
+    # Without this, a deploy from someone's machine would make the job and
+    # pipeline run as that person.
+    run_as:
+      service_principal_name: a45c9acb-c881-488b-871f-b17bc9628f70
     permissions:
       - user_name: daniellandimacario@gmail.com
         level: CAN_MANAGE
